@@ -29,6 +29,13 @@ export function eligible(line) {
 }
 
 export function apply(state, action, input) {
+  if (action === 'select-line') {
+    const line = get(state.lines, input.id, 'order line');
+    requireThat(eligible(line) && remaining(state, line) > 0, 'This line has no units eligible for return.');
+    state.activeLine = line.id;
+    return `Selected ${line.name}. Enter quantity and reason below.`;
+  }
+
   if (action === 'authorize') {
     const line = get(state.lines, input.line, 'order line');
     requireThat(eligible(line), 'This order is outside the 30-day return window.');
@@ -57,30 +64,24 @@ export function apply(state, action, input) {
 }
 
 export function view(state) {
-  const active = state.returns.filter(item => item.status !== 'Credited');
-  const issued = state.returns.filter(item => item.status === 'Credited').reduce((sum, item) => sum + item.qty * item.unit, 0);
-  return {
-    facts: [['Demo date', demoDay], ['Open returns', active.length], ['Recorded credit', money(issued)]],
-    panels: [
-      { title: 'Fulfilled lines', hint: 'Returns are accepted within 30 days. An authorization reserves its units.',
-        content: table(['Product', 'Purchased', 'Original price', 'Available'], state.lines.map(line => [
-          `${cell(line.name)}<small>${cell(line.id)}</small>`, cell(line.date), money(line.unit),
-          eligible(line) ? `${remaining(state, line)} of ${line.qty}` : badge('Window closed'),
-        ])) },
-      { title: 'New authorization', content: form('authorize', [
-        select('line', 'Order line', state.lines.map(line => [line.id, `${line.name} · ${eligible(line) ? remaining(state, line) + ' available' : 'expired'}`])),
-        field('qty', 'Quantity', { type: 'number', min: 1, value: 1 }),
-        select('reason', 'Reason', reasons.map(value => [value, value])),
-      ], 'Authorize return') },
-      { title: 'Inspection and credit queue', wide: true, hint: 'Credit records are simulated. No payment is sent.',
-        content: table(['Return', 'Reason', 'Credit', 'Status', 'Next action'], state.returns.map(item => [
-          `${cell(item.id)}<small>${cell(item.item)} · ${item.qty} units</small>`, cell(item.reason), money(item.qty * item.unit),
-          `${badge(item.status)}<small>${cell(item.outcome)}</small>`,
-          item.status === 'Authorized' ? form('inspect', [select('outcome', 'Condition', outcomes.map(value => [value, value]))], 'Inspect', item.id)
-            : item.status === 'Inspected' ? button('credit', 'Issue credit', item.id, 'primary') : button('export', 'Download CSV', item.id),
-        ])) + summary([['Open credit exposure', money(active.reduce((sum, item) => sum + item.qty * item.unit, 0))]]) },
-    ],
-  };
+  const active = state.returns.filter(item=>item.status!=='Credited');
+  const exposure = active.reduce((sum,item)=>sum+item.qty*item.unit,0);
+  const progress = ['Authorized','Inspected','Credited'];
+  return `<div class="receipt"><header class="receipt-top"><div><h1>Customer returns</h1><p>Original purchases and their credits</p></div><time datetime="${demoDay}">${demoDay}</time></header>
+    <section aria-labelledby="items-title" class="receipt-lines"><h2 id="items-title">Original sale lines</h2><p class="muted">Returns close 30 days after purchase.</p>
+    <ul class="sold-lines">${state.lines.map(line=>`<li class="${eligible(line)?'':'expired'}"><div><strong>${cell(line.name)}</strong><small>${cell(line.id)} · ${cell(line.date)}</small></div>
+      <div><strong>${money(line.unit)}</strong><small>Original unit price</small></div>
+      <div><strong>${eligible(line)?remaining(state,line)+' of '+line.qty:'Window closed'}</strong><small>${eligible(line)?'Returnable units':'Outside the 30-day window'}</small>
+      ${eligible(line)&&remaining(state,line)?button('select-line','Select line',line.id):''}</div></li>`).join('')}</ul>
+    ${form('authorize',[select('line','Order line',state.lines.map(line=>[line.id,`${line.name} · ${eligible(line)?remaining(state,line)+' available':'expired'}`]),state.activeLine),
+      field('qty','Quantity',{type:'number',min:1,value:1}),select('reason','Reason',reasons.map(value=>[value,value]))],'Authorize return')}</section>
+    <section class="authorizations" aria-labelledby="auth-title"><header><h2 id="auth-title">Return authorizations</h2><span>${money(exposure)} open credit</span></header><p class="muted">Credit is recorded in this demo. No payment is sent.</p>
+    ${state.returns.map(item=>`<article class="rma"><div class="ticket-header"><div><h3>${cell(item.id)}</h3><p>${cell(item.item)} · ${cell(item.reason)}</p></div>${badge(item.status)}</div>
+      <ol aria-label="Return progress" class="return-progress">${progress.map((step,i)=>`<li class="${i<=progress.indexOf(item.status)?'finished':''}"${item.status===step?' aria-current="step"':''}>${step}</li>`).join('')}</ol>
+      <div class="credit"><span>${item.qty} × ${money(item.unit)} original price${item.outcome?' · '+cell(item.outcome):''}</span><b>${money(item.qty*item.unit)}</b></div>
+      <div class="return-action">${item.status==='Authorized'?form('inspect',[select('outcome','Condition',outcomes.map(value=>[value,value]))],'Inspect',item.id)
+        :item.status==='Inspected'?button('credit','Issue credit',item.id,'primary'):button('export','Download CSV',item.id)}</div></article>`).join('')}
+    </section></div>`;
 }
 
 export function exportRows(state, input) {
