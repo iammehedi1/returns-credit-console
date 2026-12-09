@@ -47,7 +47,8 @@ function perform(action, values, source) {
     draw();
     const target = [...main.querySelectorAll('[data-action]')].find(element =>
       element.tagName === source.tagName && element.dataset.action === action && element.dataset.id === source.dataset.id);
-    if (target) (target.matches('form') ? target.querySelector('button') : target).focus({ preventScroll: true });
+    if (action === 'select-line') (main.querySelector('input[name=qty]') ?? feedback).focus();
+    else if (target) (target.matches('form') ? target.querySelector('button') : target).focus({ preventScroll: true });
     else feedback.focus({ preventScroll: true });
     announce(message);
   } catch (error) {

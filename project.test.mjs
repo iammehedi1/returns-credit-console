@@ -20,3 +20,11 @@ test('inspection guards single credit and export keeps original price', () => {
   assert.throws(() => apply(state, 'credit', { id }), /uncredited/);
   assert.equal(exportRows(state, { id }).rows[1][7], '53.00');
 });
+
+test('zero and negative return quantities cannot reserve an authorization', () => {
+  const state = seed();
+  for (const qty of [0, -1]) {
+    assert.throws(() => apply(state, 'authorize', { line: 'O-410 / 1', qty, reason: 'Wrong size' }), /whole number/);
+  }
+  assert.equal(state.returns.length, 1);
+});
