@@ -39,20 +39,61 @@ export function credit(item) {
   return { gross, fee, net: gross - fee };
 }
 
+export function validate(state, action, input) {
+  const errors = [];
+  const lookup = (field, read) => {
+    try {
+      return read();
+    } catch (error) {
+      errors.push({ field, message: error.message });
+      return null;
+    }
+  };
+
+  if (action === 'select-line') {
+    const line = lookup(null, () => get(state.lines, input.id, 'order line'));
+    if (line && !(eligible(line) && remaining(state, line) > 0)) errors.push({ message: 'This line has no units eligible for return.' });
+    return errors;
+  }
+
+  if (action === 'authorize') {
+    const line = lookup('line', () => get(state.lines, input.line, 'order line'));
+    if (line && !eligible(line)) errors.push({ field: 'line', message: 'This order is outside the 30-day return window.' });
+    let qty = null;
+    try {
+      qty = whole(input.qty, 'Return quantity');
+    } catch (error) {
+      errors.push({ field: 'qty', message: error.message });
+    }
+    if (qty !== null && line && qty > remaining(state, line)) errors.push({ field: 'qty', message: 'Quantity exceeds the remaining returnable units.' });
+    if (!reasons.includes(input.reason)) errors.push({ field: 'reason', message: 'Choose a return reason.' });
+    return errors;
+  }
+
+  const item = lookup(null, () => get(state.returns, input.id, 'return authorization'));
+  if (!item) return errors;
+  if (action === 'inspect') {
+    if (item.status !== 'Authorized') errors.push({ message: 'This return has already been inspected.' });
+    if (!outcomes.includes(input.outcome)) errors.push({ field: 'outcome', message: 'Select the inspection result.' });
+    return errors;
+  }
+  if (!(action === 'credit' && item.status === 'Inspected')) errors.push({ message: 'Only an inspected, uncredited return can receive credit.' });
+  return errors;
+}
+
 export function apply(state, action, input) {
+  const [problem] = validate(state, action, input);
+  requireThat(!problem, problem?.message);
+
   if (action === 'select-line') {
     const line = get(state.lines, input.id, 'order line');
-    requireThat(eligible(line) && remaining(state, line) > 0, 'This line has no units eligible for return.');
     state.activeLine = line.id;
     return `Selected ${line.name}. Enter quantity and reason below.`;
   }
 
   if (action === 'authorize') {
     const line = get(state.lines, input.line, 'order line');
-    requireThat(eligible(line), 'This order is outside the 30-day return window.');
     const qty = whole(input.qty, 'Return quantity');
-    requireThat(qty <= remaining(state, line), 'Quantity exceeds the remaining returnable units.');
-    requireThat(reasons.includes(input.reason), 'Choose a return reason.');
     const id = serial('RMA', state.next++);
     state.returns.unshift({ id, line: line.id, item: line.name, qty, unit: line.unit, reason: input.reason,
       outcome: '', status: 'Authorized', changed: demoDay });
@@ -61,15 +102,12 @@ export function apply(state, action, input) {
 
   const item = get(state.returns, input.id, 'return authorization');
   if (action === 'inspect') {
-    requireThat(item.status === 'Authorized', 'This return has already been inspected.');
-    requireThat(outcomes.includes(input.outcome), 'Select the inspection result.');
     item.outcome = input.outcome;
     item.status = input.outcome === 'Reject' ? 'Rejected' : 'Inspected';
     item.changed = demoDay;
     return item.status === 'Rejected' ? `${item.id} rejected at inspection. No credit is due and ${item.qty} ${item.qty === 1 ? 'unit is' : 'units are'} returnable again.`
       : `${item.id} inspected. Credit of ${money(credit(item).net)} can now be recorded.`;
   }
-  requireThat(action === 'credit' && item.status === 'Inspected', 'Only an inspected, uncredited return can receive credit.');
   item.status = 'Credited';
   item.changed = demoDay;
   return `${item.id} credited for ${money(credit(item).net)}.`;

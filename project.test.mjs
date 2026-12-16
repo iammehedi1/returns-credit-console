@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apply, credit, eligible, exportRows, remaining, seed, view } from './project.mjs';
+import { apply, credit, eligible, exportRows, remaining, seed, validate, view } from './project.mjs';
 import { prng } from './prng.mjs';
 
 const apron = { line: 'O-410 / 1', reason: 'Wrong size' };
@@ -114,4 +114,18 @@ test('property: 300 random sessions never over-return a line or credit twice', (
       assert.equal(item.unit, seed().lines.find(line => line.id === item.line).unit);
     }
   }
+});
+
+test('validation reports each invalid field and skips valid ones', () => {
+  const state = seed();
+  const errors = validate(state, 'authorize', { line: 'NOPE', qty: '0', reason: 'Other' });
+  assert.deepEqual(errors.map(item => item.field), ['line', 'qty', 'reason']);
+  assert.deepEqual(errors.map(item => item.message), [
+    'Choose an available order line.',
+    'Return quantity must be a whole number from 1 to 99999.',
+    'Choose a return reason.',
+  ]);
+  assert.deepEqual(validate(state, 'authorize', { ...apron, qty: 1 }), []);
+  apply(state, 'authorize', { ...apron, qty: 1 });
+  assert.deepEqual(validate(state, 'inspect', { id: 'RMA-002', outcome: '' }), [{ field: 'outcome', message: 'Select the inspection result.' }]);
 });
