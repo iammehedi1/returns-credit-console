@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-17
 
 - `eligible()` rejects malformed or nonexistent calendar dates (such as `2026-02-30`) instead of letting `Date.parse` roll them over.
 - `view()` escapes quantity and remaining-unit values before inserting them into generated HTML, so forged or corrupted stored data cannot inject markup.

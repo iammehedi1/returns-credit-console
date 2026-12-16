@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## v1.1.1 - 2026-12-17
 
 - Hardened date validation, saved-demo storage validation, HTML escaping in `view`, numeric input parsing, and synced `package.json` with the changelog.
 - Tests: `npm test` and `npm run coverage` (22 tests); `npm run sample` leaves `docs/sample-*` unchanged.
