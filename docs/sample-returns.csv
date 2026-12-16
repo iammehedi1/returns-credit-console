@@ -1,0 +1,5 @@
+"Return","Order line","Product","Units","Reason","Disposition","Status","Gross (USD)","Restocking fee (USD)","Credit (USD)","Updated"
+"RMA-001","O-410 / 1","Linen apron","1","Wrong size","Restock","Credited","26.50","0.00","26.50","2026-10-12"
+"RMA-002","O-410 / 1","Linen apron","2","Wrong size","Restock","Credited","53.00","0.00","53.00","2026-10-15"
+"RMA-003","O-421 / 1","Canvas tote","3","Changed mind","Restock","Credited","82.50","8.25","74.25","2026-10-15"
+"RMA-004","O-410 / 2","Tea towel pair","2","Arrived damaged","Reject","Rejected","36.00","0.00","0.00","2026-10-15"
