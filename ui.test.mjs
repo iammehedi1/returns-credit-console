@@ -30,6 +30,13 @@ test('whole accepts only safe integers inside the range', () => {
   assert.equal(whole('0', 'Qty', 0), 0);
 });
 
+test('whole rejects non-decimal numeric syntax and non-string coercion', () => {
+  for (const bad of ['0x10', '0b11', '1e2', '2.0', '+2', true, [2]]) {
+    assert.throws(() => whole(bad, 'Qty'), /whole number/, String(bad));
+  }
+  assert.equal(whole(' 3 ', 'Qty'), 3);
+});
+
 test('requiredText trims and enforces length', () => {
   assert.equal(requiredText('  Ana  ', 'Name'), 'Ana');
   assert.throws(() => requiredText('   ', 'Name'), /Enter name/);

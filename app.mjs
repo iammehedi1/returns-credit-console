@@ -4,17 +4,40 @@ import * as project from './project.mjs';
 const main = document.querySelector('#workspace');
 const feedback = document.querySelector('#feedback');
 const storageKey = 'demo:' + project.slug + ':v1';
-let state = readState();
+const unreadable = 'Saved demo data could not be read. The example data has been loaded.';
+const statuses = new Set(['Authorized', 'Inspected', 'Credited', 'Rejected']);
+const isText = value => typeof value === 'string';
+const isNonNegative = value => Number.isSafeInteger(value) && value >= 0;
+
+function isSavedState(data) {
+  return Boolean(data) && typeof data === 'object' && !Array.isArray(data)
+    && Number.isSafeInteger(data.next) && data.next >= 1
+    && Array.isArray(data.lines) && Array.isArray(data.returns)
+    && (data.activeLine === undefined || isText(data.activeLine))
+    && data.lines.every(line => line && typeof line === 'object'
+      && isText(line.id) && isText(line.name) && isText(line.date)
+      && Number.isSafeInteger(line.qty) && line.qty > 0 && isNonNegative(line.unit))
+    && data.returns.every(item => item && typeof item === 'object'
+      && isText(item.id) && isText(item.line) && isText(item.item)
+      && Number.isSafeInteger(item.qty) && item.qty > 0 && isNonNegative(item.unit)
+      && isText(item.reason) && isText(item.outcome)
+      && statuses.has(item.status) && isText(item.changed));
+}
 
 function readState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && saved.version === 1) return saved.data;
+    if (saved && saved.version === 1) {
+      if (isSavedState(saved.data)) return saved.data;
+      announce(unreadable, 'error');
+    }
   } catch {
-    announce('Saved demo data could not be read. The example data has been loaded.', 'error');
+    announce(unreadable, 'error');
   }
   return project.seed();
 }
+
+let state = readState();
 
 function announce(message, tone = 'notice') {
   feedback.textContent = message;

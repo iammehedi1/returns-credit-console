@@ -27,6 +27,24 @@ test('the 30-day window includes day 30 and excludes day 31 and future-dated sal
   assert.equal(eligible({ date: '2026-10-20' }, '2026-10-15'), false);
 });
 
+test('eligible rejects malformed and nonexistent calendar dates', () => {
+  assert.equal(eligible({ date: '2026-02-30' }, '2026-03-02'), false);
+  assert.equal(eligible({ date: '2026-03-02' }, '2026-02-30'), false);
+  assert.equal(eligible({ date: '2026-04-31' }, '2026-05-01'), false);
+  assert.equal(eligible({ date: '2026-09-15' }, ''), false);
+});
+
+test('view escapes quantity values instead of inserting them as markup', () => {
+  const state = seed();
+  state.lines[0].qty = '4"><img src=x onerror=alert(1)>';
+  state.returns[0].qty = '<svg onload=alert(1)>';
+  const html = view(state);
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(!html.includes('<svg onload'));
+  assert.ok(html.includes('&lt;img src=x'));
+  assert.ok(html.includes('&lt;svg onload'));
+});
+
 test('inspection guards single credit and export keeps original price', () => {
   const state = seed();
   const id = flow(state, { ...apron, qty: 2 });

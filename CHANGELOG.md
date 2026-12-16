@@ -1,9 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- `eligible()` rejects malformed or nonexistent calendar dates (such as `2026-02-30`) instead of letting `Date.parse` roll them over.
+- `view()` escapes quantity and remaining-unit values before inserting them into generated HTML, so forged or corrupted stored data cannot inject markup.
+- `whole()` accepts only trimmed decimal digit strings and integer numbers; hexadecimal, binary, exponent, decimal-point and non-string values are rejected.
+- `app.mjs` validates the shape of saved `localStorage` data before rendering; corrupt version-1 data falls back to the example seed with the existing message instead of crashing the page.
+- `package.json` version synced to the latest released changelog entry (`1.1.1`).
+- Tests: 22 total (added regressions for malformed dates, HTML escaping in `view`, strict `whole` parsing, corrupt storage fallback, and package/changelog version agreement).
+
 ## 1.1.1 - 2026-12-16
 
 - Validation reports every invalid field through `validate` in `project.mjs`, and `apply` uses the same checks. Every invalid field gets `aria-invalid="true"` and an `aria-describedby` pointing at its own message; valid fields lose stale attributes. The error summary is placed inside the form or action container and receives focus.
-- Tests: added per-field validation tests and an `app.test.mjs` DOM-stub test (17 tests total). Local `npm run coverage` and `npm run sample` pass; CI, browser and published URL checks are not run yet.
+- Tests: added per-field validation tests and an `app.test.mjs` DOM-stub test (17 tests at this release). Local `npm run coverage` and `npm run sample` pass; CI, browser and published URL checks are not run yet.
 
 ## 1.1.0 - 2026-12-16
 

@@ -26,8 +26,15 @@ export function remaining(state, line) {
   return line.qty - state.returns.filter(item => item.line === line.id && item.status !== 'Rejected').reduce((sum, item) => sum + item.qty, 0);
 }
 
+function dayStart(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value) return NaN;
+  return ms;
+}
+
 export function eligible(line, today = demoDay) {
-  const days = (Date.parse(today) - Date.parse(line.date)) / 86400000;
+  const days = (dayStart(today) - dayStart(line.date)) / 86400000;
   return days >= 0 && days <= returnWindowDays;
 }
 
@@ -121,14 +128,14 @@ export function view(state) {
     <section aria-labelledby="items-title" class="receipt-lines"><h2 id="items-title">Original sale lines</h2><p class="muted">Returns close 30 days after purchase.</p>
     <ul class="sold-lines">${state.lines.map(line=>`<li class="${eligible(line)?'':'expired'}"><div><strong>${cell(line.name)}</strong><small>${cell(line.id)} · ${cell(line.date)}</small></div>
       <div><strong>${money(line.unit)}</strong><small>Original unit price</small></div>
-      <div><strong>${eligible(line)?remaining(state,line)+' of '+line.qty:'Window closed'}</strong><small>${eligible(line)?'Returnable units':'Outside the 30-day window'}</small>
+      <div><strong>${eligible(line)?cell(remaining(state,line))+' of '+cell(line.qty):'Window closed'}</strong><small>${eligible(line)?'Returnable units':'Outside the 30-day window'}</small>
       ${eligible(line)&&remaining(state,line)?button('select-line','Select line',line.id):''}</div></li>`).join('')}</ul>
     ${form('authorize',[select('line','Order line',state.lines.map(line=>[line.id,`${line.name} · ${eligible(line)?remaining(state,line)+' available':'expired'}`]),state.activeLine),
       field('qty','Quantity',{type:'number',min:1,value:1}),select('reason','Reason',reasons.map(value=>[value,value]))],'Authorize return')}</section>
     <section class="authorizations" aria-labelledby="auth-title"><header><h2 id="auth-title">Return authorizations</h2><span>${money(exposure)} open credit</span></header><p class="muted">Credit is recorded in this demo. No payment is sent. Change-of-mind returns that go back to stock carry a ${restockingFeeRate*100}% restocking fee.</p>
     ${state.returns.map(item=>`<article class="rma"><div class="ticket-header"><div><h3>${cell(item.id)}</h3><p>${cell(item.item)} · ${cell(item.reason)}</p></div>${badge(item.status)}</div>
       <ol aria-label="Return progress" class="return-progress">${(item.status==='Rejected'?['Authorized','Rejected']:progress).map((step,i,steps)=>`<li class="${i<=steps.indexOf(item.status)?'finished':''}"${item.status===step?' aria-current="step"':''}>${step}</li>`).join('')}</ol>
-      <div class="credit"><span>${item.qty} × ${money(item.unit)} original price${item.outcome?' · '+cell(item.outcome):''}${credit(item).fee?` · ${money(credit(item).fee)} restocking fee`:''}</span><b>${item.status==='Rejected'?'No credit':money(credit(item).net)}</b></div>
+      <div class="credit"><span>${cell(item.qty)} × ${money(item.unit)} original price${item.outcome?' · '+cell(item.outcome):''}${credit(item).fee?` · ${money(credit(item).fee)} restocking fee`:''}</span><b>${item.status==='Rejected'?'No credit':money(credit(item).net)}</b></div>
       <div class="return-action">${item.status==='Authorized'?form('inspect',[select('outcome','Condition',outcomes.map(value=>[value,value]))],'Inspect',item.id)
         :item.status==='Inspected'?button('credit','Issue credit',item.id,'primary'):button('export','Download CSV',item.id)}</div></article>`).join('')}
     </section></div>`;

@@ -166,3 +166,35 @@ test('each invalid field is marked with its own error and valid fields clear', (
   assert.equal(document.activeElement, nextSummary);
   assert.equal(nextSummary.parentElement, form);
 });
+
+test('corrupt saved demo data falls back to the example seed with a message', async () => {
+  const cases = [
+    JSON.stringify({ version: 1, data: null }),
+    '{not json',
+    JSON.stringify({ version: 1, data: { lines: [], returns: [null], next: 2 } }),
+    JSON.stringify({ version: 1, data: { lines: [], returns: [], next: '2' } }),
+  ];
+  const key = 'demo:returns-credit-console:v1';
+  for (const [index, stored] of cases.entries()) {
+    store.set(key, stored);
+    const root = new FakeElement('main');
+    const status = new FakeElement('p');
+    const previous = globalThis.document;
+    globalThis.document = {
+      querySelector(selector) {
+        if (selector === '#workspace') return root;
+        if (selector === '#feedback') return status;
+        return null;
+      },
+      createElement(tag) { return new FakeElement(tag); },
+    };
+    try {
+      await import(`./app.mjs?corrupt=${index}`);
+    } finally {
+      globalThis.document = previous;
+      store.delete(key);
+    }
+    assert.match(root.innerHTML, /Linen apron/);
+    assert.match(status.textContent, /could not be read/);
+  }
+});

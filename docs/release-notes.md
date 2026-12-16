@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- Hardened date validation, saved-demo storage validation, HTML escaping in `view`, numeric input parsing, and synced `package.json` with the changelog.
+- Tests: `npm test` and `npm run coverage` (22 tests); `npm run sample` leaves `docs/sample-*` unchanged.
+- CI, browser and published URL checks have not been run for these uncommitted changes.
+
 ## v1.1.0 - 2026-12-16
 
 - Tested commit: `78240e8`. The commit that adds this file only changes docs and the Pages artifact name; CI runs on it as well.
