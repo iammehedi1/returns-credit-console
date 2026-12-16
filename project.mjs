@@ -3,7 +3,9 @@ import { badge, button, cell, field, form, get, money, requireThat, select, seri
 export const slug = 'returns-credit-console';
 const demoDay = '2026-10-15';
 const reasons = ['Wrong size', 'Arrived damaged', 'Changed mind'];
-const outcomes = ['Restock', 'Write off'];
+const outcomes = ['Restock', 'Write off', 'Reject'];
+export const returnWindowDays = 30;
+export const restockingFeeRate = 0.1; // charged only when a change-of-mind return goes back to stock
 
 export function seed() {
   return {
@@ -19,13 +21,22 @@ export function seed() {
   };
 }
 
+// Rejected returns give their units back to the line; every other status keeps them reserved.
 export function remaining(state, line) {
-  return line.qty - state.returns.filter(item => item.line === line.id).reduce((sum, item) => sum + item.qty, 0);
+  return line.qty - state.returns.filter(item => item.line === line.id && item.status !== 'Rejected').reduce((sum, item) => sum + item.qty, 0);
 }
 
-export function eligible(line) {
-  const days = (Date.parse(demoDay) - Date.parse(line.date)) / 86400000;
-  return days >= 0 && days <= 30;
+export function eligible(line, today = demoDay) {
+  const days = (Date.parse(today) - Date.parse(line.date)) / 86400000;
+  return days >= 0 && days <= returnWindowDays;
+}
+
+// Credit in integer cents. The fee is rounded half-up to the cent once per return, not per unit.
+export function credit(item) {
+  const gross = item.qty * item.unit;
+  if (item.outcome === 'Reject') return { gross, fee: 0, net: 0 };
+  const fee = item.reason === 'Changed mind' && item.outcome === 'Restock' ? Math.round(gross * restockingFeeRate) : 0;
+  return { gross, fee, net: gross - fee };
 }
 
 export function apply(state, action, input) {
@@ -45,7 +56,7 @@ export function apply(state, action, input) {
     const id = serial('RMA', state.next++);
     state.returns.unshift({ id, line: line.id, item: line.name, qty, unit: line.unit, reason: input.reason,
       outcome: '', status: 'Authorized', changed: demoDay });
-    return `${id} authorized for ${qty} unit(s).`;
+    return `${id} authorized for ${qty} ${qty === 1 ? 'unit' : 'units'}.`;
   }
 
   const item = get(state.returns, input.id, 'return authorization');
@@ -53,19 +64,20 @@ export function apply(state, action, input) {
     requireThat(item.status === 'Authorized', 'This return has already been inspected.');
     requireThat(outcomes.includes(input.outcome), 'Select the inspection result.');
     item.outcome = input.outcome;
-    item.status = 'Inspected';
+    item.status = input.outcome === 'Reject' ? 'Rejected' : 'Inspected';
     item.changed = demoDay;
-    return `${item.id} inspected. Credit can now be recorded.`;
+    return item.status === 'Rejected' ? `${item.id} rejected at inspection. No credit is due and ${item.qty} ${item.qty === 1 ? 'unit is' : 'units are'} returnable again.`
+      : `${item.id} inspected. Credit of ${money(credit(item).net)} can now be recorded.`;
   }
   requireThat(action === 'credit' && item.status === 'Inspected', 'Only an inspected, uncredited return can receive credit.');
   item.status = 'Credited';
   item.changed = demoDay;
-  return `${item.id} credited for ${money(item.qty * item.unit)}.`;
+  return `${item.id} credited for ${money(credit(item).net)}.`;
 }
 
 export function view(state) {
-  const active = state.returns.filter(item=>item.status!=='Credited');
-  const exposure = active.reduce((sum,item)=>sum+item.qty*item.unit,0);
+  const active = state.returns.filter(item=>item.status==='Authorized'||item.status==='Inspected');
+  const exposure = active.reduce((sum,item)=>sum+credit(item).net,0);
   const progress = ['Authorized','Inspected','Credited'];
   return `<div class="receipt"><header class="receipt-top"><div><h1>Customer returns</h1><p>Original purchases and their credits</p></div><time datetime="${demoDay}">${demoDay}</time></header>
     <section aria-labelledby="items-title" class="receipt-lines"><h2 id="items-title">Original sale lines</h2><p class="muted">Returns close 30 days after purchase.</p>
@@ -75,10 +87,10 @@ export function view(state) {
       ${eligible(line)&&remaining(state,line)?button('select-line','Select line',line.id):''}</div></li>`).join('')}</ul>
     ${form('authorize',[select('line','Order line',state.lines.map(line=>[line.id,`${line.name} · ${eligible(line)?remaining(state,line)+' available':'expired'}`]),state.activeLine),
       field('qty','Quantity',{type:'number',min:1,value:1}),select('reason','Reason',reasons.map(value=>[value,value]))],'Authorize return')}</section>
-    <section class="authorizations" aria-labelledby="auth-title"><header><h2 id="auth-title">Return authorizations</h2><span>${money(exposure)} open credit</span></header><p class="muted">Credit is recorded in this demo. No payment is sent.</p>
+    <section class="authorizations" aria-labelledby="auth-title"><header><h2 id="auth-title">Return authorizations</h2><span>${money(exposure)} open credit</span></header><p class="muted">Credit is recorded in this demo. No payment is sent. Change-of-mind returns that go back to stock carry a ${restockingFeeRate*100}% restocking fee.</p>
     ${state.returns.map(item=>`<article class="rma"><div class="ticket-header"><div><h3>${cell(item.id)}</h3><p>${cell(item.item)} · ${cell(item.reason)}</p></div>${badge(item.status)}</div>
-      <ol aria-label="Return progress" class="return-progress">${progress.map((step,i)=>`<li class="${i<=progress.indexOf(item.status)?'finished':''}"${item.status===step?' aria-current="step"':''}>${step}</li>`).join('')}</ol>
-      <div class="credit"><span>${item.qty} × ${money(item.unit)} original price${item.outcome?' · '+cell(item.outcome):''}</span><b>${money(item.qty*item.unit)}</b></div>
+      <ol aria-label="Return progress" class="return-progress">${(item.status==='Rejected'?['Authorized','Rejected']:progress).map((step,i,steps)=>`<li class="${i<=steps.indexOf(item.status)?'finished':''}"${item.status===step?' aria-current="step"':''}>${step}</li>`).join('')}</ol>
+      <div class="credit"><span>${item.qty} × ${money(item.unit)} original price${item.outcome?' · '+cell(item.outcome):''}${credit(item).fee?` · ${money(credit(item).fee)} restocking fee`:''}</span><b>${item.status==='Rejected'?'No credit':money(credit(item).net)}</b></div>
       <div class="return-action">${item.status==='Authorized'?form('inspect',[select('outcome','Condition',outcomes.map(value=>[value,value]))],'Inspect',item.id)
         :item.status==='Inspected'?button('credit','Issue credit',item.id,'primary'):button('export','Download CSV',item.id)}</div></article>`).join('')}
     </section></div>`;
@@ -86,6 +98,8 @@ export function view(state) {
 
 export function exportRows(state, input) {
   const item = get(state.returns, input.id, 'return');
-  return { name: item.id, rows: [['Return', 'Order line', 'Product', 'Units', 'Reason', 'Disposition', 'Status', 'Credit (USD)', 'Updated'],
-    [item.id, item.line, item.item, item.qty, item.reason, item.outcome, item.status, (item.qty * item.unit / 100).toFixed(2), item.changed]] };
+  const { gross, fee, net } = credit(item);
+  const usd = cents => (cents / 100).toFixed(2);
+  return { name: item.id, rows: [['Return', 'Order line', 'Product', 'Units', 'Reason', 'Disposition', 'Status', 'Gross (USD)', 'Restocking fee (USD)', 'Credit (USD)', 'Updated'],
+    [item.id, item.line, item.item, item.qty, item.reason, item.outcome, item.status, usd(gross), usd(fee), usd(net), item.changed]] };
 }
