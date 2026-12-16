@@ -31,7 +31,9 @@ jobs:
           rm -f _site/*.test.mjs
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
-  # Separate job so a failed deploy can be re-run without re-uploading the artifact.
+        with:
+          name: github-pages-${{ github.run_attempt }}
+  # Artifact is named per attempt so a re-run never sees two "github-pages" artifacts.
   pages:
     if: github.event_name != 'pull_request'
     needs: test
@@ -46,3 +48,5 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
